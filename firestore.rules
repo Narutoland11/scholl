@@ -1,0 +1,200 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // REGRAS DE SEGURANÇA - MEDLAB SCHEDULER
+    // ========================================
+    // Sistema de reservas de laboratório médico
+    // Autenticação obrigatória + controle baseado em roles
+    // Suporte completo para edição direta via AdminDashboard
+    // ========================================
+
+    // Função auxiliar para verificar se o usuário é admin
+    function isAdmin() {
+      return request.auth != null && 
+             request.auth.token.email in [
+               'hinoriocumica11@gmail.com',
+               'narutoland11@gmail.com'
+             ];
+    }
+    
+    // Função auxiliar para verificar se é o próprio usuário
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+    
+    // Função auxiliar para verificar se o usuário tem role específico
+    function hasRole(role) {
+      return request.auth != null && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+    }
+    
+    // Função auxiliar para verificar se é monitor ou admin
+    function isMonitorOrAdmin() {
+      return isAdmin() || hasRole('monitor');
+    }
+    
+    // Função auxiliar para validação de dados obrigatórios
+    function isValidUserData() {
+      return request.resource.data.keys().hasAll(['email', 'name', 'role']) &&
+             request.resource.data.email is string &&
+             request.resource.data.name is string &&
+             request.resource.data.role in ['admin', 'monitor', 'user', 'student', 'professor'];
+    }
+    
+    // === COLEÇÃO DE USUÁRIOS ===
+    match /users/{userId} {
+      // Admins podem ler/escrever todos os usuários (dashboard edit)
+      allow read, write: if isAdmin();
+      // Admins podem criar novos usuários com validação
+      allow create: if isAdmin() && isValidUserData();
+      // Admins podem atualizar roles e dados de usuários
+      allow update: if isAdmin() && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['name', 'email', 'role', 'department', 'phone', 'isActive', 'updatedAt']));
+      // Usuários podem ler/escrever apenas seus próprios dados (exceto role)
+      allow read, write: if isOwner(userId) && 
+                            (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
+      // Monitores podem ler dados de usuários para gestão
+      allow read: if hasRole('monitor');
+      // Todos usuários autenticados podem ler dados básicos para listas
+      allow read: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE COMPUTADORES ===
+    match /computers/{computerId} {
+      // Todos usuários autenticados podem ler computadores
+      allow read: if request.auth != null;
+      // Admins podem criar/editar/deletar computadores (dashboard edit)
+      allow create, update, delete: if isAdmin();
+      // Admins podem atualizar status, especificações e manutenção
+      allow update: if isAdmin() && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['status', 'specifications', 'lastMaintenance', 'currentUserId', 'updatedAt']));
+      // Monitores podem atualizar apenas status para gestão de sessões
+      allow update: if hasRole('monitor') && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['status', 'currentUserId', 'updatedAt']));
+      // Sistema pode atualizar para reservas e liberações
+      allow update: if request.auth != null && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['status', 'currentUserId']));
+    }
+    
+    // === COLEÇÃO DE RESERVAS ===
+    match /reservations/{reservationId} {
+      // Admins podem ler/escrever todas as reservas (dashboard edit)
+      allow read, write: if isAdmin();
+      // Admins podem atualizar status e gerenciar reservas
+      allow update: if isAdmin() && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['status', 'computerNumber', 'startTime', 'endTime', 'notes', 'updatedAt']));
+      // Usuários podem ler/escrever apenas suas próprias reservas
+      allow read, write: if request.auth != null && 
+                           (resource == null || resource.data.userId == request.auth.uid) &&
+                           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'adminNotes']));
+      // Monitores podem ler todas as reservas e atualizar status
+      allow read: if hasRole('monitor');
+      allow update: if hasRole('monitor') && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['status', 'notes', 'updatedAt']));
+    }
+    
+    // === COLEÇÃO DE ESCALAS ===
+    match /schedules/{scheduleId} {
+      // Todos usuários autenticados podem ler escalas
+      allow read: if request.auth != null;
+      // Admins podem criar/editar/deletar escalas (dashboard edit)
+      allow create, update, delete: if isAdmin();
+      // Admins podem atualizar todos os campos de escalas
+      allow update: if isAdmin() && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['monitorName', 'shift', 'startTime', 'endTime', 'specialty', 'status', 'notes', 'updatedAt']));
+      // Monitores podem editar suas próprias escalas
+      allow update: if request.auth != null && 
+                       resource.data.monitorId == request.auth.uid &&
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['notes', 'status', 'updatedAt']));
+    }
+    
+    // === COLEÇÃO DE PROBLEMAS/ISSUES ===
+    match /issues/{issueId} {
+      // Admins podem ler/escrever todos os problemas (dashboard edit)
+      allow read, write: if isAdmin();
+      // Admins podem atualizar status, prioridade e resposta
+      allow update: if isAdmin() && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['status', 'priority', 'assignedTo', 'adminResponse', 'resolution', 'resolvedAt', 'updatedAt']));
+      // Usuários podem criar problemas e ler/editar os próprios
+      allow create: if request.auth != null;
+      allow read, update: if request.auth != null && 
+                           (resource == null || resource.data.reportedBy == request.auth.uid) &&
+                           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['adminResponse', 'assignedTo']));
+      // Monitores podem ler todos os problemas e adicionar respostas
+      allow read: if hasRole('monitor');
+      allow update: if hasRole('monitor') && 
+                       (request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['status', 'adminResponse', 'updatedAt']));
+    }
+    
+    // === COLEÇÃO DE NOTIFICAÇÕES ===
+    match /notifications/{notificationId} {
+      // Admins podem ler/escrever todas as notificações
+      allow read, write: if isAdmin();
+      // Usuários podem ler apenas suas próprias notificações
+      allow read: if request.auth != null && 
+                     resource.data.userId == request.auth.uid;
+      // Sistema pode criar notificações
+      allow create: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE CONFIGURAÇÕES DO SISTEMA ===
+    match /settings/{settingId} {
+      // Apenas admins podem ler/escrever configurações
+      allow read, write: if isAdmin();
+    }
+    
+    // === COLEÇÃO DE LOGS/AUDITORIA ===
+    match /logs/{logId} {
+      // Apenas admins podem ler logs
+      allow read: if isAdmin();
+      // Sistema pode criar logs
+      allow create: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE HORÁRIOS/SCHEDULES ===
+    match /schedules/{scheduleId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE ESTATÍSTICAS ===
+    match /labStats/{statsId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE LOGS DE AUDITORIA ===
+    match /auditLogs/{logId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE CONFIGURAÇÃO DO SISTEMA ===
+    match /systemConfig/{configId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE LOGS DE AUTENTICAÇÃO ===
+    match /authLogs/{logId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE SESSÕES DE USUÁRIO ===
+    match /userSessions/{sessionId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // Negar todos os outros acessos por padrão
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

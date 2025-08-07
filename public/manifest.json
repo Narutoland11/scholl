@@ -1,6 +1,7 @@
 {
-  "short_name": "React App",
-  "name": "Create React App Sample",
+  "short_name": "MedLab Scheduler",
+  "name": "Medical Laboratory Scheduler",
+  "description": "Sistema de agendamento para laboratório médico com reserva de computadores e gerenciamento de escalas",
   "icons": [
     {
       "src": "favicon.ico",
@@ -10,16 +11,45 @@
     {
       "src": "logo192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "maskable any"
     },
     {
       "src": "logo512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "maskable any"
     }
   ],
-  "start_url": ".",
+  "start_url": "/",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "orientation": "portrait-primary",
+  "theme_color": "#0066CC",
+  "background_color": "#ffffff",
+  "categories": ["medical", "productivity", "education"],
+  "lang": "pt-BR",
+  "scope": "/",
+  "shortcuts": [
+    {
+      "name": "Nova Reserva",
+      "short_name": "Reservar",
+      "description": "Fazer uma nova reserva de computador",
+      "url": "/dashboard?action=reserve",
+      "icons": [{ "src": "logo192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Minhas Reservas",
+      "short_name": "Histórico",
+      "description": "Ver histórico de reservas",
+      "url": "/history",
+      "icons": [{ "src": "logo192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Notificações",
+      "short_name": "Avisos",
+      "description": "Ver notificações",
+      "url": "/notifications",
+      "icons": [{ "src": "logo192.png", "sizes": "192x192" }]
+    }
+  ]
 }

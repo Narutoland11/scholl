@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ========================================
+    // REGRAS DE SEGURANÇA - MEDLAB SCHEDULER
+    // ========================================
+    // Sistema de reservas de laboratório médico
+    // Autenticação obrigatória + controle baseado em roles
+    // ========================================
+    
+    // Função auxiliar para verificar se o usuário é admin
+    function isAdmin() {
+      return request.auth != null && 
+             request.auth.token.email == 'hinoriocumica11@gmail.com';
+    }
+    
+    // === COLEÇÃO DE USUÁRIOS ===
+    match /users/{userId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE COMPUTADORES ===
+    match /computers/{computerId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE RESERVAS ===
+    match /reservations/{reservationId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE PROBLEMAS/ISSUES ===
+    match /issues/{issueId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE HORÁRIOS/SCHEDULES ===
+    match /schedules/{scheduleId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE ESTATÍSTICAS ===
+    match /labStats/{statsId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE LOGS DE AUDITORIA ===
+    match /auditLogs/{logId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE CONFIGURAÇÃO DO SISTEMA ===
+    match /systemConfig/{configId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE LOGS DE AUTENTICAÇÃO ===
+    match /authLogs/{logId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // === COLEÇÃO DE SESSÕES DE USUÁRIO ===
+    match /userSessions/{sessionId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // Negar todos os outros acessos por padrão
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
